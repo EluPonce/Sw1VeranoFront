@@ -55,7 +55,7 @@ No incluyas métodos.
     try {
       console.log('🚀 Generando diagrama UML con Gemini...');
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -161,7 +161,7 @@ No incluyas métodos.
 `;
 
       const requestBody: any = {
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: [],
         config: {
           responseMimeType: "application/json",
@@ -229,7 +229,7 @@ console.log('✅ Diagrama con relaciones duplicadas:', diagram);*/
   async generateTextResponse(userMessage: string): Promise<string> {
     try {
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: `Eres un asistente experto en diagramas UML de clases. Responde de manera clara y concisa. 
         Usuario: ${userMessage}`
       });
@@ -288,7 +288,7 @@ RETORNA EXACTAMENTE este formato JSON:
 IMPORTANTE: En newRelations usa "toClassName" con el NOMBRE de la clase (no el ID).`;
 
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-1.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json"
@@ -431,7 +431,7 @@ Identifica:
 
     try {
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: analysisPrompt
       });
       return response.text || 'Análisis completado';
@@ -470,7 +470,7 @@ Sé específico y pragmático.`;
 
     try {
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-1.5-flash",
         contents: improvementPrompt
       });
       return response.text || 'Sugerencias generadas';
@@ -503,7 +503,7 @@ Responde:
 
     try {
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: refinementPrompt
       });
       return response.text || 'Validación completada';
@@ -539,7 +539,7 @@ IMPORTANTE:
 
     try {
       const response = await this.ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.0-flash-exp",
         contents: improvementPrompt,
         config: {
           responseMimeType: "application/json",

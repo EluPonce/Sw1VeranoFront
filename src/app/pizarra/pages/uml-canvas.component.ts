@@ -296,6 +296,243 @@ export class UMLCanvasComponent implements OnInit, OnDestroy, IUMLCanvasComponen
     this.statusMessage = 'Diagrama exportado exitosamente.';
     setTimeout(() => this.statusMessage = '', 3000);
   }
+
+
+
+  //-----------------------------------------
+exportDiagramToPostman(): void {
+  try {
+    // 1. Obtener el diagrama
+    const diagramJson = this.diagramService.exportDiagram();
+    
+    console.log('Tipo de diagramJson:', typeof diagramJson);
+    console.log('Valor crudo de diagramJson:', diagramJson);
+    
+    // 2. Convertir a objeto si es string
+    let diagramData: any;
+    if (typeof diagramJson === 'string') {
+      try {
+        diagramData = JSON.parse(diagramJson);
+        console.log('JSON parseado exitosamente');
+      } catch (parseError) {
+        console.error('Error parseando JSON:', parseError);
+        this.statusMessage = 'Error: El diagrama no tiene formato JSON válido.';
+        setTimeout(() => this.statusMessage = '', 3000);
+        return;
+      }
+    } else {
+      diagramData = diagramJson;
+    }
+    
+    // 3. Verificar la estructura del objeto
+    console.log('Diagrama como objeto:', diagramData);
+    
+    // 4. Buscar las clases en diferentes propiedades posibles
+    let classesArray: any[] = [];
+    
+    if (diagramData && typeof diagramData === 'object') {
+      // Intentar encontrar las clases en diferentes propiedades
+      if (Array.isArray(diagramData.classes)) {
+        classesArray = diagramData.classes;
+        console.log('Clases encontradas en "classes" (minúscula):', classesArray.length);
+      } else if (Array.isArray(diagramData.Classes)) {
+        classesArray = diagramData.Classes;
+        console.log('Clases encontradas en "Classes" (mayúscula):', classesArray.length);
+      } else if (Array.isArray(diagramData.clases)) {
+        classesArray = diagramData.clases;
+        console.log('Clases encontradas en "clases" (español):', classesArray.length);
+      } else if (Array.isArray(diagramData.items)) {
+        classesArray = diagramData.items;
+        console.log('Clases encontradas en "items":', classesArray.length);
+      } else if (Array.isArray(diagramData.nodes)) {
+        classesArray = diagramData.nodes;
+        console.log('Clases encontradas en "nodes":', classesArray.length);
+      } else {
+        // Buscar recursivamente cualquier array que parezca clases
+        classesArray = this.findClassesRecursively(diagramData);
+        console.log('Clases encontradas recursivamente:', classesArray.length);
+      }
+    }
+    
+    // 5. Verificar si encontramos clases
+    if (classesArray.length === 0) {
+      console.error('No se encontraron clases en ninguna propiedad:', Object.keys(diagramData));
+      
+      // Mostrar estructura completa para debugging
+      console.log('Estructura completa del diagrama:');
+      console.log(JSON.stringify(diagramData, null, 2));
+      
+      this.statusMessage = 'Error: No se encontraron clases en el diagrama.';
+      setTimeout(() => this.statusMessage = '', 3000);
+      return;
+    }
+    
+    console.log(`Total de clases encontradas: ${classesArray.length}`);
+    classesArray.forEach((clase, index) => {
+      console.log(`Clase ${index + 1}:`, clase.name || 'Sin nombre', '-', clase);
+    });
+    
+    // 6. Crear colección de Postman
+    const postmanCollection = this.createPostmanCollectionFromClasses(classesArray, diagramData.name || 'Diagrama');
+    
+    // 7. Crear y descargar el archivo
+    const postmanJson = JSON.stringify(postmanCollection, null, 2);
+    const blob = new Blob([postmanJson], { type: 'application/json' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'UML-Postman-CollectionB3.json';
+    a.click();
+    window.URL.revokeObjectURL(url);
+    
+    this.statusMessage = `Colección generada con ${classesArray.length} endpoints.`;
+    setTimeout(() => this.statusMessage = '', 3000);
+    
+  } catch (error) {
+    console.error('Error general en exportDiagramToPostman:', error);
+    //this.statusMessage = `Error: ${error.message}`;
+    setTimeout(() => this.statusMessage = '', 3000);
+  }
+}
+
+// Método auxiliar para buscar clases recursivamente
+private findClassesRecursively(obj: any): any[] {
+  const classes: any[] = [];
+  
+  if (!obj || typeof obj !== 'object') {
+    return classes;
+  }
+  
+  // Si el objeto tiene propiedades que parecen una clase UML
+  if (obj.name && (obj.attributes || obj.methods || obj.fields)) {
+    classes.push(obj);
+  }
+  
+  // Buscar en arrays
+  if (Array.isArray(obj)) {
+    obj.forEach(item => {
+      classes.push(...this.findClassesRecursively(item));
+    });
+  } 
+  // Buscar en objetos
+  else {
+    Object.keys(obj).forEach(key => {
+      classes.push(...this.findClassesRecursively(obj[key]));
+    });
+  }
+  
+  return classes;
+}
+
+// Método modificado para recibir las clases directamente
+private createPostmanCollectionFromClasses(classesArray: any[], diagramName: string): any {
+  const baseUrl = 'http://localhost:8090/api';
+  
+  const collection = {
+    info: {
+      name: diagramName || 'Diagrama UML',
+      description: `Endpoints generados automáticamente. Fecha: ${new Date().toLocaleDateString()}`,
+      schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+    },
+    item: [] as any[]
+  };
+  
+  // Crear un endpoint POST para cada clase
+  classesArray.forEach((clase, index) => {
+    // Verificar que sea una clase válida
+    if (!clase || typeof clase !== 'object') {
+      console.warn(`Clase inválida en índice ${index}:`, clase);
+      return;
+    }
+    
+    // Obtener el nombre de la clase
+    const className = clase.name || `Clase${index + 1}`;
+    
+    // Crear datos de ejemplo
+    const exampleData = this.createExampleDataForClass(clase);
+    
+    // Crear el request POST
+    const postRequest = {
+      name: `POST ${className}`,
+      request: {
+        method: 'POST',
+        header: [
+          {
+            key: 'Content-Type',
+            value: 'application/json'
+          }
+        ],
+        url: {
+          raw: `${baseUrl}/${className}`,
+          protocol: 'http',
+          host: ['localhost'],
+          port: '8090',
+          path: ['api', className]
+        },
+        body: {
+          mode: 'raw',
+          raw: JSON.stringify(exampleData, null, 2)
+        },
+        description: `Crea un nuevo ${className}`
+      }
+    };
+    
+    collection.item.push(postRequest);
+  });
+  
+  return collection;
+}
+
+private createExampleDataForClass(clase: any): any {
+  const exampleData: any = {};
+  
+  // Agregar propiedades básicas
+  exampleData.id = 1;
+  
+  // Buscar atributos en diferentes propiedades
+  let attributes = [];
+  
+  if (Array.isArray(clase.attributes)) {
+    attributes = clase.attributes;
+  } else if (Array.isArray(clase.fields)) {
+    attributes = clase.fields;
+  } else if (Array.isArray(clase.properties)) {
+    attributes = clase.properties;
+  }
+  
+  // Generar datos para cada atributo
+  attributes.forEach((attr: any) => {
+    if (!attr || !attr.name) return;
+    
+    const attrName = attr.name;
+    const attrType = attr.type ? attr.type.toLowerCase() : 'string';
+    
+    // Asignar valores según tipo
+    if (attrType.includes('int') || attrType.includes('long')) {
+      exampleData[attrName] = 100;
+    } else if (attrType.includes('string')) {
+      exampleData[attrName] = `Valor para ${attrName}`;
+    } else if (attrType.includes('date')) {
+      exampleData[attrName] = '2024-01-23';
+    } else if (attrType.includes('double') || attrType.includes('float')) {
+      exampleData[attrName] = 99.99;
+    } else if (attrType.includes('boolean')) {
+      exampleData[attrName] = true;
+    } else {
+      exampleData[attrName] = `dato_${attrName}`;
+    }
+  });
+  
+  return exampleData;
+}
+  
+  //--------------------------------------------
+
+
+
+
+
+
   // Métodos auxiliares para relaciones
   getRelationStartX(relation: UMLRelation): number {
     const connection = this.geometryCalculator.calculateConnectionPoints(relation, this.classes);
