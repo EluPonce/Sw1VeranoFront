@@ -425,6 +425,7 @@ private findClassesRecursively(obj: any): any[] {
 }
 
 // Método modificado para recibir las clases directamente
+//---------------------------------
 private createPostmanCollectionFromClasses(classesArray: any[], diagramName: string): any {
   const baseUrl = 'http://localhost:8090/api';
   
@@ -437,51 +438,227 @@ private createPostmanCollectionFromClasses(classesArray: any[], diagramName: str
     item: [] as any[]
   };
   
-  // Crear un endpoint POST para cada clase
+  // CAMBIO 1: Para cada clase, crear TODOS los endpoints CRUD, no solo POST
   classesArray.forEach((clase, index) => {
-    // Verificar que sea una clase válida
     if (!clase || typeof clase !== 'object') {
       console.warn(`Clase inválida en índice ${index}:`, clase);
       return;
     }
     
-    // Obtener el nombre de la clase
     const className = clase.name || `Clase${index + 1}`;
     
-    // Crear datos de ejemplo
-    const exampleData = this.createExampleDataForClass(clase);
+    // CAMBIO 2: Convertir nombre a minúsculas y plural (igual que tu generador)
+    const endpointPath = this.toSpanishPluralLowerCase(className,true);
     
-    // Crear el request POST
-    const postRequest = {
-      name: `POST ${className}`,
-      request: {
-        method: 'POST',
-        header: [
-          {
-            key: 'Content-Type',
-            value: 'application/json'
-          }
-        ],
-        url: {
-          raw: `${baseUrl}/${className}`,
-          protocol: 'http',
-          host: ['localhost'],
-          port: '8090',
-          path: ['api', className]
-        },
-        body: {
-          mode: 'raw',
-          raw: JSON.stringify(exampleData, null, 2)
-        },
-        description: `Crea un nuevo ${className}`
-      }
+    // CAMBIO 3: Crear carpeta/controller para cada clase con todos los métodos
+    const controllerFolder = {
+      name: `${className} Controller`,
+      item: [
+        // GET /api/productos
+        this.createPostmanEndpoint('GET', `${endpointPath}`, 
+          `GET ${className}s`, `Obtener todos los ${className}s`),
+        
+        // GET /api/productos/{id}
+        this.createPostmanEndpoint('GET', `${endpointPath}/{id}`, 
+          `GET ${className} por ID`, `Obtener ${className} por ID`),
+        
+        // POST /api/productos
+        this.createPostmanEndpoint('POST', `${endpointPath}`, 
+          `POST ${className}`, `Crear nuevo ${className}`, this.createExampleBody(clase)),
+        
+        // PUT /api/productos/{id}
+        this.createPostmanEndpoint('PUT', `${endpointPath}/{id}`, 
+          `PUT ${className}`, `Actualizar ${className}`, this.createExampleBody(clase)),
+        
+        // DELETE /api/productos/{id}
+        this.createPostmanEndpoint('DELETE', `${endpointPath}/{id}`, 
+          `DELETE ${className}`, `Eliminar ${className}`)
+      ]
     };
     
-    collection.item.push(postRequest);
+    collection.item.push(controllerFolder);
   });
   
   return collection;
 }
+
+// CAMBIO 4: Nuevo método para convertir a minúsculas y plural español
+private toSpanishPluralLowerCase(className: string, useCamelCase: boolean = false): string {
+  // 1. Separar las palabras
+  const words = className.replace(/([a-z])([A-Z])/g, '$1 $2')
+                        .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+                        .split(' ');
+  
+  // 2. Quitar "Controller" si existe
+  const filteredWords = words.filter(word => 
+    word.toLowerCase() !== 'controller' && 
+    word.toLowerCase() !== 'ctrl'
+  );
+  
+  // 3. Pluralizar la última palabra
+  if (filteredWords.length > 0) {
+    const lastWord = filteredWords[filteredWords.length - 1];
+    const pluralLastWord = this.pluralizeSpanish(lastWord.toLowerCase());
+    filteredWords[filteredWords.length - 1] = useCamelCase 
+      ? this.capitalizeFirst(pluralLastWord)
+      : pluralLastWord;
+  }
+  
+  // 4. Convertir a minúsculas y unir
+  if (useCamelCase) {
+    // Para camelCase: primera palabra minúscula, resto con primera mayúscula
+    return filteredWords.map((word, index) => 
+      index === 0 ? word.toLowerCase() : word
+    ).join('');
+  } else {
+    // Todo en minúsculas
+    return filteredWords.map(word => word.toLowerCase()).join('');
+  }
+}
+
+private capitalizeFirst(word: string): string {
+  if (word.length === 0) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+// CAMBIO 5: Lógica de pluralización en español
+private pluralizeSpanish(word: string): string {
+  if (word.endsWith('z')) {
+    return word.slice(0, -1) + 'ces';
+  } else if (word.endsWith('l') || word.endsWith('r') || word.endsWith('n') || 
+             word.endsWith('d') || word.endsWith('j') || word.endsWith('s') || word.endsWith('x')) {
+    return word + 'es';
+  } else if (word.endsWith('á') || word.endsWith('é') || word.endsWith('í') || 
+             word.endsWith('ó') || word.endsWith('ú')) {
+    return word + 's';
+  } else if (word.endsWith('ión')) {
+    return word.slice(0, -3) + 'iones';
+  } else {
+    return word + 's';
+  }
+}
+
+// CAMBIO 6: Método separado para crear endpoints Postman
+private createPostmanEndpoint(
+  method: string, 
+  path: string,           // Solo el path, ej: "/api/ventas" o "api/ventas"
+  name: string, 
+  description: string, 
+  bodyData?: any,
+  baseUrl: string = 'http://localhost:8090/api'
+): any {
+  
+  // 1. Normalizar el path
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  
+  
+  // 2. Construir URL completa
+  const fullUrl = `${baseUrl}${cleanPath}`;
+  
+  // 3. Parsear URL
+  let url: URL;
+  try {
+    url = new URL(fullUrl);
+  } catch (error) {
+    console.error(`URL inválida: ${fullUrl}`, error);
+    // Fallback a valores por defecto
+    url = new URL('http://localhost:8090/api/error');
+  }
+  
+  // 4. Construir objeto URL para Postman
+  const urlObject: any = {
+    raw: fullUrl,
+    protocol: url.protocol.replace(':', ''),
+    host: [url.hostname],
+    path: url.pathname.split('/').filter((p: string) => p.length > 0)
+  };
+  
+  // 5. Agregar puerto solo si es explícito y no es estándar
+  const standardPorts: { [key: string]: string } = {
+    'http:': '80',
+    'https:': '443'
+  };
+  
+  if (url.port && url.port !== '' && url.port !== standardPorts[url.protocol]) {
+    urlObject.port = url.port;
+  }
+  
+  // 6. Manejar query parameters si existen
+  if (url.search && url.search.length > 1) {
+    const searchParams = new URLSearchParams(url.search);
+    urlObject.query = [];
+    
+    searchParams.forEach((value, key) => {
+      urlObject.query.push({
+        key: key,
+        value: value,
+        disabled: false
+      });
+    });
+  }
+  
+  // 7. Construir el objeto request base
+  const request: any = {
+    method: method.toUpperCase(),
+    header: [
+      {
+        key: 'Content-Type',
+        value: 'application/json',
+        type: 'text'
+      }
+    ],
+    url: urlObject,
+    description: description || ''
+  };
+  
+  // 8. Agregar body si corresponde
+  const methodsWithBody = ['POST', 'PUT', 'PATCH'];
+  if (bodyData && methodsWithBody.includes(method.toUpperCase())) {
+    request.body = {
+      mode: 'raw',
+      raw: JSON.stringify(bodyData, null, 2),
+      options: {
+        raw: {
+          language: 'json'
+        }
+      }
+    };
+  }
+  
+  // 9. Retornar estructura completa de Postman
+  return {
+    name: name,
+    request: request
+  };
+}
+
+// Método auxiliar para crear cuerpo de ejemplo
+private createExampleBody(clase: any): any {
+  const example: any = { id: 1 };
+  
+  if (clase.attributes && Array.isArray(clase.attributes)) {
+    clase.attributes.forEach((attr: any) => {
+      if (attr.name) {
+        const attrName = attr.name.toLowerCase();
+        const attrType = (attr.type || 'string').toLowerCase();
+        
+        if (attrType.includes('int') || attrType.includes('number')) {
+          example[attrName] = 100;
+        } else if (attrType.includes('bool')) {
+          example[attrName] = true;
+        } else if (attrType.includes('date')) {
+          example[attrName] = '2024-01-01';
+        } else {
+          example[attrName] = `ejemplo_${attrName}`;
+        }
+      }
+    });
+  }
+  
+  return example;
+}
+
+//---------------------------------------------------------------------
 
 private createExampleDataForClass(clase: any): any {
   const exampleData: any = {};
