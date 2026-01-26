@@ -113,6 +113,26 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Agregar después de los otros eventos de socket en socket-server.js
+
+  // Evento para limpiar el diagrama
+  socket.on('clear-diagram', (event) => {
+    if (socket.roomId) {
+      // ⚠️ LIMPIAR el diagrama en el servidor
+      roomDiagrams.set(socket.roomId, {
+        classes: [],
+        relations: []
+      });
+      
+      // Notificar a TODOS en la sala que se limpió
+      io.to(socket.roomId).emit('diagram-cleared', { 
+        user: event.user,
+        timestamp: event.timestamp 
+      });
+      
+      console.log(`✅ Diagrama limpiado en sala ${socket.roomId} por ${event.user.name}`);
+    }
+  });
   socket.on('class-deleted', (event) => {
     if (socket.roomId) {
       // Actualizar el estado del diagrama en el servidor

@@ -20,7 +20,9 @@ export class UMLDiagramService {
   constructor() {}
 
   getDiagram(): UMLDiagram {
+    //console.log('Diagrama actual:', this.diagramSubject.value);
     return this.diagramSubject.value;
+    
   }
 
   // Métodos para clases
@@ -324,8 +326,14 @@ export class UMLDiagramService {
     this.currentDiagramId = null;
   }
 
+  /////////////////////////////////////////////////////////////////////////////
+
+  /////////////////////////////////////////////////////////////////////////
+
+
   // Cargar estado del diagrama desde socket (sin cambiar ID)
   loadDiagramState(classes: UMLClass[], relations: UMLRelation[]): void {
+    
     const currentDiagram = this.diagramSubject.value;
     this.diagramSubject.next({
       ...currentDiagram,
@@ -333,5 +341,7 @@ export class UMLDiagramService {
       relations: relations
     });
   }
+
+
 
 }

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { GeminiDiagramProvider } from '../providers/gemini.provider';
 export type { ChatMessage } from './interfaces/chat-message';
 import { ChatMessage } from './interfaces/chat-message';
+import { UMLDiagramService } from './uml-diagram.service';
 
 
 
@@ -14,9 +15,13 @@ import { ChatMessage } from './interfaces/chat-message';
 export class ChatService {
   private messageSubject = new BehaviorSubject<ChatMessage[]>([]);
   private messages: ChatMessage[] = [];
+  private diagramaCache: UMLDiagram | null = null;
 
   // Subject para emitir diagramas generados
-  private diagramGeneratedSubject = new Subject<UMLDiagram>();
+  //private diagramGeneratedSubject = new Subject<UMLDiagram>();
+  private diagramGeneratedSubject = new Subject<UMLDiagram | null>();
+
+
   public diagramGenerated$ = this.diagramGeneratedSubject.asObservable();
 
   // Subject para emitir clases individuales generadas
@@ -26,6 +31,7 @@ export class ChatService {
   private currentDiagram: UMLDiagram | null = null;
 
   private umlDiagramProvider = inject(GeminiDiagramProvider);
+  private diagramService = inject(UMLDiagramService);
 
   constructor() {
     this.addSystemMessage('¡Hola! Soy tu asistente para crear diagramas UML. Escribe lo que necesites.');
@@ -127,6 +133,12 @@ export class ChatService {
     };
   }
 
+    // Método simple para limpiar
+  public clearDiagram(): void {
+    console.log('🗑️ Limpiando diagrama desde ChatService');
+    this.diagramService.clearDiagram();
+  }
+  
   private addSystemMessage(content: string): void {
     const message: ChatMessage = {
       id: uuidv4(),
@@ -163,6 +175,11 @@ export class ChatService {
     this.messages.push(message);
     this.messageSubject.next([...this.messages]);
   }
+  
+
+  getCurrentDiagram(): UMLDiagram | null {
+    return this.diagramaCache;
+  }
 
   getMessages(): Observable<ChatMessage[]> {
     return this.messageSubject.asObservable();
@@ -177,6 +194,8 @@ export class ChatService {
     this.messageSubject.next([]);
     this.addSystemMessage('Conversación limpiada.');
   }
+  
+  
 
   /**
    * Procesa el mensaje del usuario y genera diagrama o respuesta según sea necesario
@@ -190,6 +209,9 @@ export class ChatService {
       // Si es una imagen, generar diagrama desde imagen
       if (messageType === 'image' && file instanceof File) {
         const diagram = await this.umlDiagramProvider.generateUMLDiagramFromMediaFiles(file, undefined, userMessage);
+         this.clearDiagram();
+        this.addAssistantMessage('✅ Diagrama limpiado');
+        this.diagramaCache = diagram;
         this.diagramGeneratedSubject.next(diagram);
         this.addAssistantMessage(
           `He analizado la imagen y generado un diagrama UML: "${diagram.name}". Contiene ${diagram.classes.length} clases y ${diagram.relations.length} relaciones. ¡Ya está dibujado! 🎨📷`,
@@ -227,14 +249,48 @@ export class ChatService {
 
       // Si es texto, verificar si quiere un diagrama completo
       const diagramKeywords = ['diagrama', 'diseña', 'modela', 'sistema'];
+
       const wantsDiagram = diagramKeywords.some(keyword =>
         userMessage.toLowerCase().includes(keyword)
       );
 
       if (wantsDiagram) {
-        const diagram = await this.umlDiagramProvider.generateUMLDiagram(userMessage, this.getUMLDiagramSchema());
-        
-        // Validar que el diagrama sea válido
+        var hayDiagrama = this.getCurrentDiagram();
+         let diagram: UMLDiagram | null = null;
+         console.log('Hay diagrama previo en chat service:', hayDiagrama);
+        if (hayDiagrama !== null) {
+          const diagram = await this.umlDiagramProvider.EditarUMLDiagram(userMessage, hayDiagrama);
+
+
+    //this.diagramGeneratedSubject.
+          console.log('Diagrama generado con esquema: nuevo', diagram);
+          
+          // Validar que el diagrama sea válido
+           this.clearDiagram();
+             this.addAssistantMessage('✅ Diagrama limpiado');
+       
+       
+                if (!diagram || !diagram.classes || !Array.isArray(diagram.classes)) {
+                  console.log('Diagrama inválido generado:', diagram);
+                  this.addAssistantMessage(`Diagrama actualizado: "${diagram.name}". Contiene ${diagram.classes.length} clases.`);
+                  return;
+                }
+                console.log('Diagrama válido generado:', diagram);
+                
+                
+                this.diagramGeneratedSubject.next(diagram);
+                
+                //this.addAssistantMessage(
+                  //`He generado un diagrama UML para: "${diagram.name}". Contiene ${diagram.classes.length} clases y ${diagram.relations?.length || 0} relaciones. ¡Ya está dibujado en el canvas! 🎨`,
+                  //diagram
+                //);
+
+                return diagram;
+        }
+        else{
+          const diagram = await this.umlDiagramProvider.generateUMLDiagram(userMessage, this.getUMLDiagramSchema());
+          console.log('Diagrama generado sin esquema:', diagram);
+          // Validar que el diagrama sea válido
         if (!diagram || !diagram.classes || !Array.isArray(diagram.classes)) {
           this.addAssistantMessage('❌ No pude generar un diagrama válido. Por favor, intenta reformular tu solicitud con más detalles.');
           return;
@@ -246,6 +302,9 @@ export class ChatService {
           diagram
         );
         return diagram;
+        }
+                
+     
       } else {
         // Respuesta de texto normal
         const response = await this.umlDiagramProvider.generateTextResponse(userMessage);
@@ -268,6 +327,7 @@ export class ChatService {
   /**
    * Maneja la generación de una clase individual mediante IA
    */
+  
   private async handleSingleClassGeneration(userMessage: string, match: RegExpMatchArray): Promise<void> {
     const className = match[1];
     const relatedClassesText = match[2] || '';

@@ -74,6 +74,7 @@ export class SocketService {
       this.users$.next(users);
     });
 
+    
     // Escuchar el estado inicial del diagrama
     this.socket.on('diagram-state', (state: DiagramState) => {
       console.log('Estado del diagrama recibido:', state);
@@ -90,7 +91,33 @@ export class SocketService {
       this.currentUser = null;
     }
   }
+// En socket.service.ts - agregar método
+emitClearDiagram(user: SocketUser): void {
+  if (this.socket && this.currentUser) {
+    this.socket.emit('clear-diagram', {
+      user: user || this.currentUser,
+      timestamp: Date.now()
+    });
+    console.log('🗑️ Notificando al servidor que se limpió el diagrama');
+  }
+}
 
+  // Y agregar observable para escuchar cuando otros limpian
+  onDiagramCleared(): Observable<{ user: SocketUser, timestamp: number }> {
+    return new Observable(observer => {
+      if (this.socket) {
+        this.socket.on('diagram-cleared', (data) => {
+          observer.next(data);
+        });
+      }
+      
+      return () => {
+        if (this.socket) {
+          this.socket.off('diagram-cleared');
+        }
+      };
+    });
+  }
   private joinRoom(roomId: string, user: SocketUser): void {
     if (this.socket) {
       this.socket.emit('join-room', { roomId, user });

@@ -84,16 +84,18 @@ export class UMLCanvasComponent implements OnInit, OnDestroy, IUMLCanvasComponen
     // Limpiar el diagrama primero para empezar con un canvas limpio
     this.diagramService.clearDiagram();
     
+    
     this.subscription = this.diagramService.diagram$.subscribe(diagram => {
       this.classes = diagram.classes;
       this.relations = diagram.relations;
-      console.log('📊 Prueba:', diagram);
+    //  console.log('📊 Prueba:', diagram);
       console.log('📊 Diagrama actualizado Luz:', { classes: this.classes.length, relations: this.relations.length });
       this.updateSVGDimensions();
       
       // Actualizar el diagrama en el chat service para contexto de IA
       this.chatService.setCurrentDiagram(diagram);
     });
+    
 
     // Suscribirse a clases individuales generadas por IA
     this.chatService.singleClassGenerated$.subscribe(result => {
@@ -276,13 +278,28 @@ export class UMLCanvasComponent implements OnInit, OnDestroy, IUMLCanvasComponen
     }
     setTimeout(() => this.statusMessage = '', 3000);
   }
+
   clearCanvas(): void {
     if (confirm('¿Estás seguro de que quieres limpiar todo el diagrama?')) {
       this.diagramService.clearDiagram();
       this.statusMessage = 'Diagrama limpiado.';
+      if (this.isSocketConnected && this.currentUser) {
+      
+        console.log('Notificando al servidor que se limpiará el diagrama por parte del usuario:', this.currentUser);
+        this.socketService.emitClearDiagram(this.currentUser);
+
+    }else{
+      console.log('No se notificará al servidor porque no hay conexión de socket o usuario actual.');
+      
+    }
       setTimeout(() => this.statusMessage = '', 3000);
     }
+
   }
+  
+  
+  ///////////////////////////////////////////////////////////////
+
   exportDiagram(): void {
     const diagramJson = this.diagramService.exportDiagram();
     const blob = new Blob([diagramJson], { type: 'application/json' });
@@ -1263,6 +1280,7 @@ private createExampleDataForClass(clase: any): any {
   }
 
   private setupSocketListeners(): void {
+    // En uml-canvas.component.ts - setupSocketListeners()
     this.socketService.isConnected().subscribe(connected => {
       this.isSocketConnected = connected;
       if (connected) {
@@ -1278,11 +1296,12 @@ private createExampleDataForClass(clase: any): any {
     // Escuchar el estado inicial del diagrama
     this.socketService.onDiagramState().subscribe(state => {
       console.log('Estado del diagrama recibido en componente:', state);
-      if (state && (state.classes.length > 0 || state.relations.length > 0)) {
+      console.log('🚫 IGNORANDO estado del servidor (configuración temporal)');
+      /*if (state && (state.classes.length > 0 || state.relations.length > 0)) {
         this.diagramService.loadDiagramState(state.classes, state.relations);
         this.statusMessage = `Diagrama sincronizado: ${state.classes.length} clases, ${state.relations.length} relaciones`;
         setTimeout(() => this.statusMessage = '', 3000);
-      }
+      }*/
     });
 
     // Eventos de clases
@@ -1335,6 +1354,38 @@ private createExampleDataForClass(clase: any): any {
         setTimeout(() => this.statusMessage = '', 2000);
       }
     });
+
+
+    
+    // ⚠️ MODIFICA ESTO: Solo cargar si el canvas está vacío Y si es la primera vez
+    let hasLoadedInitialState = false;
+    
+    this.socketService.onDiagramState().subscribe(state => {
+      console.log('📡 Socket envió estado inicial:', state);
+      
+      // Solo cargar si:
+      // 1. El canvas está vacío
+      // 2. Es la PRIMERA vez que recibimos estado
+      const isCanvasEmpty = this.classes.length === 0 && this.relations.length === 0;
+      
+      if (isCanvasEmpty && !hasLoadedInitialState) {
+        hasLoadedInitialState = true; // Marcar que ya cargamos
+        
+        if (state && (state.classes.length > 0 || state.relations.length > 0)) {
+          console.log('🔄 Cargando estado inicial desde socket');
+          this.diagramService.loadDiagramState(state.classes, state.relations);
+          this.statusMessage = `Diagrama cargado: ${state.classes.length} clases`;
+          setTimeout(() => this.statusMessage = '', 2000);
+        }
+      } else {
+        console.log('🚫 Ignorando estado socket:', {
+          isCanvasEmpty,
+          hasLoadedInitialState,
+          currentClasses: this.classes.length
+        });
+      }
+    });
+
   }
 
   // Manejar movimiento del cursor para colaboración
@@ -1803,6 +1854,14 @@ exportDiagramSpringBoot(): void {
       alert('Error al importar el diagrama. Por favor verifica que el archivo JSON sea válido.');
     }
   }
+
+  /**
+ * Limpia solo el diagrama actual sin confirmaciones ni mensajes extras
+ * Retorna void - solo limpia
+ */
+clearDiagramOnly(): void {
+  this.diagramService.clearDiagram();
+}
 
   /**
    * Maneja el diagrama mejorado del agente

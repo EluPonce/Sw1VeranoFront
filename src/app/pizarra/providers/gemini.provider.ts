@@ -74,7 +74,70 @@ No incluyas métodos.
       
       const diagram: UMLDiagram = JSON.parse(cleanText);
       
-      console.log('✅ Diagrama parseado:', {
+      console.log('✅ Diagrama parseado: en el diagram', {
+        name: diagram.name,
+        classCount: diagram.classes?.length || 0,
+        relationCount: diagram.relations?.length || 0
+      });
+      
+      return diagram;
+    } catch (error: any) {
+      console.error('❌ Error al generar diagrama UML:', error);
+      
+      // Mensaje específico para error de cuota
+      if (error?.message?.includes('429') || error?.message?.includes('quota') || error?.message?.includes('RESOURCE_EXHAUSTED')) {
+        throw new Error('⚠️ Cuota de API de Gemini excedida. Por favor espera unos minutos o verifica tu plan en https://ai.google.dev/');
+      }
+      
+      throw error;
+    }
+  }
+  async EditarUMLDiagram(userPrompt: string,  additionalPrompt?: any, getUMLDiagramSchema?: any, ): Promise<UMLDiagram> {
+  const prompt = `Genera un diagrama UML de clases para: ${userPrompt}.
+
+  Analiza esta  diagrama UML de clases basado en lo que ves. 
+          Fijate en las relaciones de asociación, que son líneas simples entre clases.
+          Los tipos de datos deben ser válidos para Spring Boot. sobre este diagrama 
+          ${JSON.stringify({
+            diagram: additionalPrompt,
+            instruction: "Analiza este diagrama existente y aplica los cambios solicitados",
+            format: "Mantén la misma estructura pero actualiza según lo solicitado"
+          }, null, 2)}
+
+          solo devuelve esta estructura **IMPORTANTE: Debes incluir estas propiedades exactas en el JSON:**
+
+          1. "name": "Nombre del diagrama"
+          2. "classes": [array de clases]
+          3. "relations": [array de relaciones]  ← USA "relations" NO "relationships"
+          sin estar dentro de un array , directo el json quiero directo el json con loas atirbutos que te dije, name, clases  y demas , trae directo lo de adentro de la var diagram
+          `;
+
+
+    try {
+      console.log('🚀 Generando diagrama UML con Gemini...');
+      const response = await this.ai.models.generateContent({
+        model: "gemini-2.0-flash-exp",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          responseJsonSchema: getUMLDiagramSchema
+        }
+      });
+
+      console.log('prompt del editar ',prompt);
+
+      console.log('📥 Respuesta recibida de Gemini');
+      console.log('📄 Texto raw:', response.text);
+      
+      // Limpiar el texto de posibles marcadores markdown
+      let cleanText = response.text || '{}';
+      cleanText = cleanText.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      console.log(' Texto limpio Editar:', cleanText);
+      let diagramaux:  any = JSON.parse(cleanText); 
+      const diagram: UMLDiagram = diagramaux;
+      
+      console.log('✅ Diagrama parseado: en el editar ', {
         name: diagram.name,
         classCount: diagram.classes?.length || 0,
         relationCount: diagram.relations?.length || 0
@@ -119,7 +182,6 @@ No incluyas métodos.
         });
         mediaPrompt = `Analiza este audio y genera un diagrama UML de clases basado en lo que escuchas.`;
       }
-
       const prompt = `${mediaPrompt}
 ${additionalPrompt ? `Contexto adicional: ${additionalPrompt}` : ''}
 
@@ -130,15 +192,16 @@ Crea un objeto JSON con la estructura exacta indicada.
 2. "classes": [array de clases]
 3. "relations": [array de relaciones]  ← USA "relations" NO "relationships"
 
- **ERROR: Atributos como strings**
+**ERROR: Atributos como strings**
 INCORRECTO: "attributes": ["String name", "int age"]
 CORRECTO:   "attributes": [
   {"name": "name", "type": "String", "visibility": "private"},
   {"name": "age", "type": "Integer", "visibility": "private"}
 ]
 
-Cada clase debe tener: name, attributes (array), position (x, y)
+Cada clase debe tener: id, name, attributes (array), position (x, y)
 Cada relación debe tener: fromClassId, toClassId, type, label
+
 **ESTRUCTURA DE RELACIONES (relations) - FORMATO EXACTO REQUERIDO:**
 
 "relations": [
@@ -156,9 +219,28 @@ Cada relación debe tener: fromClassId, toClassId, type, label
   }
 ]
 
+**PARA SPRING BOOT - EXTRACCIÓN DE ATRIBUTOS:**
+1. **MANTENER "visibility"**: Conserva el campo "visibility" en los atributos
+2. **AL GENERAR CÓDIGO**: Extraer solo "name" y "type" para las entidades Spring Boot
+3. **TIPOS CORRECTOS**: Usar tipos Java: "String", "Integer", "Long", "Double", "Boolean", "Date"
+4. **VISIBILIDAD VÁLIDA**: "public", "private", "protected"
+
+**EJEMPLO COMPLETO (con visibility):**
+"attributes": [
+  {"name": "id", "type": "Long", "visibility": "private"},
+  {"name": "nombre", "type": "String", "visibility": "private"},
+  {"name": "precio", "type": "Double", "visibility": "private"},
+  {"name": "activo", "type": "Boolean", "visibility": "private"}
+]
+
+**EN TU BACKEND SPRING BOOT:**
+- Extraer: atributo.name → nombre del campo
+- Extraer: atributo.type → tipo Java (@Column, etc.)
+- Ignorar: atributo.visibility → solo para representación UML
+
 Genera al menos 8-20 clases con atributos, relaciones.
 No incluyas métodos.
-`;
+      `;
 
       const requestBody: any = {
         model: "gemini-2.0-flash-exp",
